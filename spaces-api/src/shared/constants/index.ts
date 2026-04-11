@@ -25,6 +25,16 @@ export const BOOKING_STATUS = {
   CANCELLED: 'cancelled',
 } as const;
 
+/** Documentación de titularidad del espacio (DNI + recibos). */
+export const OWNER_VERIFICATION_STATUS = {
+  PENDING: 'pending',
+  APPROVED: 'approved',
+  REJECTED: 'rejected',
+} as const;
+
+/** Misma máquina de estados que titularidad; moto + tarjeta de propiedad. */
+export const RIDER_VEHICLE_VERIFICATION_STATUS = OWNER_VERIFICATION_STATUS;
+
 export const PARKING_SPACE_STATUS = {
   AVAILABLE: 'available',
   OCCUPIED: 'occupied',

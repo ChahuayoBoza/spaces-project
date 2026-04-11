@@ -2,7 +2,9 @@ import { Booking, BookingProps } from '../../domain/entities/Booking';
 import { IBookingRepository } from '../../domain/repositories/IBookingRepository';
 import { IParkingSpaceRepository } from '../../domain/repositories/IParkingSpaceRepository';
 import { IUserRepository } from '../../domain/repositories/IUserRepository';
-import { BOOKING_STATUS } from '../../shared/constants';
+import { RiderVehicleVerificationRepository } from '../../infrastructure/repositories/RiderVehicleVerificationRepository';
+import { BusinessLogicError } from '../../shared/errors';
+import { BOOKING_STATUS, OWNER_VERIFICATION_STATUS, USER_ROLES } from '../../shared/constants';
 import logger from '../../shared/utils/logger';
 
 export interface CreateBookingData {
@@ -34,7 +36,8 @@ export class BookingService {
   constructor(
     private readonly bookingRepository: IBookingRepository,
     private readonly parkingSpaceRepository: IParkingSpaceRepository,
-    private readonly userRepository: IUserRepository
+    private readonly userRepository: IUserRepository,
+    private readonly riderVehicleVerificationRepository: RiderVehicleVerificationRepository
   ) {}
 
   async createBooking(data: CreateBookingData): Promise<Booking> {
@@ -43,6 +46,15 @@ export class BookingService {
       const user = await this.userRepository.findById(data.userId);
       if (!user) {
         throw new Error('User not found');
+      }
+
+      if (!user.isAdmin()) {
+        const riderV = await this.riderVehicleVerificationRepository.findByUserId(data.userId);
+        if (!riderV || riderV.status !== OWNER_VERIFICATION_STATUS.APPROVED) {
+          throw new BusinessLogicError(
+            'Completa la verificación de tu moto y la tarjeta de propiedad; debe estar aprobada para reservar.'
+          );
+        }
       }
 
       // Validar que el espacio existe y está disponible
@@ -159,15 +171,63 @@ export class BookingService {
     }
   }
 
-  async getParkingSpaceBookings(parkingSpaceId: string, filters?: {
-    status?: string;
-    limit?: number;
-    offset?: number;
-  }): Promise<Booking[]> {
+  async getParkingSpaceBookings(
+    parkingSpaceId: string,
+    requesterId: string,
+    filters?: {
+      status?: string;
+      limit?: number;
+      offset?: number;
+    }
+  ): Promise<Booking[]> {
     try {
+      const parkingSpace = await this.parkingSpaceRepository.findById(parkingSpaceId);
+      if (!parkingSpace) {
+        throw new Error('Parking space not found');
+      }
+      const requester = await this.userRepository.findById(requesterId);
+      if (!requester) {
+        throw new Error('User not found');
+      }
+      if (parkingSpace.ownerId !== requesterId && requester.role !== USER_ROLES.ADMIN) {
+        throw new Error('Access denied');
+      }
       return await this.bookingRepository.findByParkingSpaceId(parkingSpaceId, filters);
     } catch (error) {
       logger.error('Error getting parking space bookings:', error);
+      throw error;
+    }
+  }
+
+  /** Reservas en espacios cuyo dueño es [requesterId] (anfitrión / admin). */
+  async getBookingsAsHost(
+    requesterId: string,
+    filters?: {
+      status?: string;
+      limit?: number;
+      offset?: number;
+    }
+  ): Promise<Array<Record<string, unknown>>> {
+    try {
+      const requester = await this.userRepository.findById(requesterId);
+      if (!requester) {
+        throw new Error('User not found');
+      }
+      if (requester.role !== USER_ROLES.SPACE_OWNER && requester.role !== USER_ROLES.ADMIN) {
+        throw new Error('Access denied');
+      }
+      const bookings = await this.bookingRepository.findByOwnerId(requesterId, filters);
+      const rows: Array<Record<string, unknown>> = [];
+      for (const b of bookings) {
+        const ps = await this.parkingSpaceRepository.findById(b.parkingSpaceId);
+        rows.push({
+          ...b.toJSON(),
+          parkingSpaceTitle: ps?.title ?? null,
+        });
+      }
+      return rows;
+    } catch (error) {
+      logger.error('Error getting host bookings:', error);
       throw error;
     }
   }
@@ -216,9 +276,24 @@ export class BookingService {
         throw new Error('Booking not found');
       }
 
-      // Verificar que el usuario puede confirmar esta reserva
-      if (booking.userId !== userId) {
+      const parkingSpace = await this.parkingSpaceRepository.findById(booking.parkingSpaceId);
+      if (!parkingSpace) {
+        throw new Error('Parking space not found');
+      }
+
+      const requester = await this.userRepository.findById(userId);
+      if (!requester) {
+        throw new Error('User not found');
+      }
+
+      const isOwner = parkingSpace.ownerId === userId;
+      const isAdmin = requester.role === USER_ROLES.ADMIN;
+      if (!isOwner && !isAdmin) {
         throw new Error('Access denied');
+      }
+
+      if (!booking.isPending()) {
+        throw new Error('Only pending bookings can be confirmed');
       }
 
       booking.confirm();
@@ -276,13 +351,34 @@ export class BookingService {
         throw new Error('Booking not found');
       }
 
-      // Verificar que el usuario puede cancelar esta reserva
-      if (booking.userId !== userId) {
-        throw new Error('Access denied');
+      const parkingSpace = await this.parkingSpaceRepository.findById(booking.parkingSpaceId);
+      const requester = await this.userRepository.findById(userId);
+      if (!requester) {
+        throw new Error('User not found');
       }
 
-      booking.cancel(reason);
-      return await this.bookingRepository.update(booking);
+      if (booking.userId === userId) {
+        if (!booking.canBeCancelled()) {
+          throw new Error('Cannot cancel booking in current status');
+        }
+        booking.cancel(reason);
+        return await this.bookingRepository.update(booking);
+      }
+
+      if (parkingSpace && parkingSpace.ownerId === userId) {
+        if (!booking.isPending()) {
+          throw new Error('Host can only reject pending bookings');
+        }
+        booking.cancel(reason ?? 'Rejected by host');
+        return await this.bookingRepository.update(booking);
+      }
+
+      if (requester.role === USER_ROLES.ADMIN) {
+        booking.cancel(reason);
+        return await this.bookingRepository.update(booking);
+      }
+
+      throw new Error('Access denied');
     } catch (error) {
       logger.error('Error cancelling booking:', error);
       throw error;

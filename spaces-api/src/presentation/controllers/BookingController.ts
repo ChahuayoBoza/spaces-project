@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { BookingService } from '../../application/services/BookingService';
 import { BookingRepository } from '../../infrastructure/repositories/BookingRepository';
 import { ParkingSpaceRepository } from '../../infrastructure/repositories/ParkingSpaceRepository';
+import { RiderVehicleVerificationRepository } from '../../infrastructure/repositories/RiderVehicleVerificationRepository';
 import { UserRepository } from '../../infrastructure/repositories/UserRepository';
 import { ResponseHelper } from '../../shared/utils/response';
 import { validate, commonSchemas } from '../../shared/utils/validation';
@@ -15,7 +16,13 @@ export class BookingController {
     const bookingRepository = new BookingRepository();
     const parkingSpaceRepository = new ParkingSpaceRepository();
     const userRepository = new UserRepository();
-    this.bookingService = new BookingService(bookingRepository, parkingSpaceRepository, userRepository);
+    const riderVehicleVerificationRepository = new RiderVehicleVerificationRepository();
+    this.bookingService = new BookingService(
+      bookingRepository,
+      parkingSpaceRepository,
+      userRepository,
+      riderVehicleVerificationRepository
+    );
   }
 
   // Validation schemas
@@ -186,14 +193,36 @@ export class BookingController {
     try {
       const { parkingSpaceId } = req.params;
       const { status, limit, offset } = req.query;
-      
-      const bookings = await this.bookingService.getParkingSpaceBookings(parkingSpaceId, {
+      const userId = (req as any).user.userId;
+
+      const bookings = await this.bookingService.getParkingSpaceBookings(
+        parkingSpaceId,
+        userId,
+        {
+          status: status as string,
+          limit: limit ? Number.parseInt(limit as string) : undefined,
+          offset: offset ? Number.parseInt(offset as string) : undefined,
+        }
+      );
+
+      ResponseHelper.success(res, bookings.map(b => b.toJSON()), 'Parking space bookings retrieved successfully');
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  public getBookingsAsHost = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const userId = (req as any).user.userId;
+      const { status, limit, offset } = req.query;
+
+      const rows = await this.bookingService.getBookingsAsHost(userId, {
         status: status as string,
         limit: limit ? Number.parseInt(limit as string) : undefined,
         offset: offset ? Number.parseInt(offset as string) : undefined,
       });
-      
-      ResponseHelper.success(res, bookings.map(b => b.toJSON()), 'Parking space bookings retrieved successfully');
+
+      ResponseHelper.success(res, rows, 'Host bookings retrieved successfully');
     } catch (error) {
       next(error);
     }

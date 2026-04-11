@@ -398,7 +398,7 @@ export class BookingRepository implements IBookingRepository {
       updatedAt: bookingData.updated_at,
     };
 
-    return new Booking(bookingProps);
+    return new Booking(bookingProps, { skipDateValidation: true });
   }
 
   private mapToDatabase(booking: Booking): any {

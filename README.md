@@ -6,24 +6,26 @@ Monorepo que contiene tanto el frontend como el backend de la plataforma de esta
 
 ```
 spaces/
-├── moto-parking-app/    # Frontend (React Native con Expo)
+├── moto_parking/        # Frontend (Flutter) — recomendado
+├── moto-parking-app/    # Frontend legado (React Native + Expo), opcional
 └── spaces-api/          # Backend (Node.js + Express + TypeScript)
 ```
 
-## 🚀 Frontend - Moto Parking App
+## 🚀 Frontend - Moto Parking (Flutter)
 
-Aplicación móvil desarrollada con React Native y Expo.
+Aplicación móvil con Flutter, Riverpod y go_router. Ver [moto_parking/README.md](moto_parking/README.md).
 
-### Instalación
+```bash
+cd moto_parking
+flutter pub get
+flutter run
+```
+
+### Frontend legado (Expo)
 
 ```bash
 cd moto-parking-app
 npm install
-```
-
-### Ejecutar
-
-```bash
 npm start
 ```
 
@@ -76,4 +78,5 @@ npm run migrate
 - Cada proyecto tiene sus propias dependencias y configuración
 - Los archivos `.env` no se suben al repositorio por seguridad
 - El directorio `dist/` contiene los archivos compilados y no debe versionarse
+- **Imágenes de espacios (API):** `POST /api/v1/uploads/image` (multipart, campo `file`, Bearer + rol propietario/admin). Los archivos se guardan en `spaces-api/uploads/` (ignorado por git) y se sirven en `GET /uploads/parking/...`
 

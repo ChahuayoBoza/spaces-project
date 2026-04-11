@@ -47,17 +47,18 @@ export const errorHandler = (
     return;
   }
 
-  // Handle file upload errors
+  // Multer (tamaño / tipo de archivo)
   if (error.name === 'MulterError') {
-    if (error.message.includes('File too large')) {
-      ResponseHelper.badRequest(res, 'File too large');
+    const msg = error.message || 'Error de subida';
+    if (msg.includes('LIMIT_FILE_SIZE') || msg.includes('File too large')) {
+      ResponseHelper.badRequest(res, 'Imagen demasiado grande (máx. 5 MB)');
       return;
     }
-    if (error.message.includes('Unexpected field')) {
-      ResponseHelper.badRequest(res, 'Unexpected field');
+    if (msg.includes('Unexpected field')) {
+      ResponseHelper.badRequest(res, 'Campo de archivo inesperado');
       return;
     }
-    ResponseHelper.badRequest(res, 'File upload error');
+    ResponseHelper.badRequest(res, msg);
     return;
   }
 

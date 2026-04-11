@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { ParkingSpaceService } from '../../application/services/ParkingSpaceService';
 import { UserRepository } from '../../infrastructure/repositories/UserRepository';
+import { OwnerPropertyVerificationRepository } from '../../infrastructure/repositories/OwnerPropertyVerificationRepository';
 import { ParkingSpaceRepository } from '../../infrastructure/repositories/ParkingSpaceRepository';
 import { Location } from '../../domain/value-objects/Location';
 import { ResponseHelper } from '../../shared/utils/response';
@@ -16,7 +17,12 @@ export class ParkingSpaceController {
   constructor() {
     const userRepository = new UserRepository();
     const parkingSpaceRepository = new ParkingSpaceRepository();
-    this.parkingSpaceService = new ParkingSpaceService(parkingSpaceRepository, userRepository);
+    const ownerVerificationRepository = new OwnerPropertyVerificationRepository();
+    this.parkingSpaceService = new ParkingSpaceService(
+      parkingSpaceRepository,
+      userRepository,
+      ownerVerificationRepository
+    );
     this.geocodingService = new GeocodingService();
   }
 
@@ -45,7 +51,7 @@ export class ParkingSpaceController {
   });
 
   private readonly updateParkingSpaceSchema = Joi.object({
-    title: Joi.string().min(2).max(100).optional(),
+    title: Joi.string().min(5).max(100).optional(),
     description: Joi.string().max(1000).optional().allow(''),
     type: Joi.string().valid('garage', 'covered', 'outdoor', 'secure', 'street', 'private').optional(),
     capacity: Joi.number().integer().min(1).max(10).optional(),

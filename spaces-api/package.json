@@ -12,7 +12,8 @@
     "test:coverage": "jest --coverage",
     "migrate": "knex migrate:latest",
     "migrate:rollback": "knex migrate:rollback",
-    "seed": "knex seed:run"
+    "seed": "knex seed:run",
+    "seed:parking-manual": "node scripts/seed-parking-spaces-manual.js"
   },
   "keywords": [
     "motorcycle",

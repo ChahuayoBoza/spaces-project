@@ -105,3 +105,6 @@ Thumbs.db
 # Temporary files
 tmp/
 temp/
+
+# Imágenes subidas (local)
+uploads/

@@ -41,22 +41,22 @@ export interface ParkingSpaceProps {
 export class ParkingSpace {
   private readonly _id: string;
   private readonly _ownerId: string;
-  private readonly _title: string;
+  private _title: string;
   private _description?: string;
-  private readonly _type: string;
-  private readonly _capacity: number;
-  private readonly _dimensions: {
+  private _type: string;
+  private _capacity: number;
+  private _dimensions: {
     length: number;
     width: number;
     height?: number;
   };
-  private readonly _pricePerHour: Money;
-  private readonly _pricePerDay: Money;
-  private readonly _pricePerWeek: Money;
-  private readonly _pricePerMonth: Money;
+  private _pricePerHour: Money;
+  private _pricePerDay: Money;
+  private _pricePerWeek: Money;
+  private _pricePerMonth: Money;
   private _features: string[];
   private _images: string[];
-  private readonly _location: Location;
+  private _location: Location;
   private _status: string;
   private _isAvailable: boolean;
   private _rules?: string;
@@ -113,8 +113,8 @@ export class ParkingSpace {
   }
 
   private validateCapacity(capacity: number): number {
-    if (capacity < 1 || capacity > 50) {
-      throw new Error('Capacity must be between 1 and 50 motorcycles');
+    if (capacity < 1 || capacity > 10) {
+      throw new Error('Capacity must be between 1 and 10');
     }
     return capacity;
   }
@@ -226,8 +226,93 @@ export class ParkingSpace {
   }
 
   // Business methods
-  updateDescription(description: string): void {
-    if (description && description.length > 1000) {
+  updateTitle(title: string): void {
+    this._title = this.validateTitle(title);
+    this._updatedAt = new Date();
+  }
+
+  updateType(type: string): void {
+    this._type = this.validateType(type);
+    this._updatedAt = new Date();
+  }
+
+  updateCapacity(capacity: number): void {
+    this._capacity = this.validateCapacity(capacity);
+    this._updatedAt = new Date();
+  }
+
+  updateDimensions(dimensions: { length: number; width: number; height?: number }): void {
+    this._dimensions = this.validateDimensions(dimensions);
+    this._updatedAt = new Date();
+  }
+
+  /**
+   * Actualiza precios y/o moneda. Si solo cambia la moneda, reescribe todos los montos con la misma cifra.
+   */
+  updatePricing(partial: {
+    pricePerHour?: number;
+    pricePerDay?: number;
+    pricePerWeek?: number;
+    pricePerMonth?: number;
+    currency?: string;
+  }): void {
+    const currency =
+      partial.currency?.toUpperCase() ??
+      this._pricePerHour.getCurrency();
+    if (partial.pricePerHour !== undefined) {
+      this._pricePerHour = new Money(partial.pricePerHour, currency);
+    } else if (partial.currency !== undefined) {
+      this._pricePerHour = new Money(this._pricePerHour.getAmount(), currency);
+    }
+    if (partial.pricePerDay !== undefined) {
+      this._pricePerDay = new Money(partial.pricePerDay, currency);
+    } else if (partial.currency !== undefined) {
+      this._pricePerDay = new Money(this._pricePerDay.getAmount(), currency);
+    }
+    if (partial.pricePerWeek !== undefined) {
+      this._pricePerWeek = new Money(partial.pricePerWeek, currency);
+    } else if (partial.currency !== undefined) {
+      this._pricePerWeek = new Money(this._pricePerWeek.getAmount(), currency);
+    }
+    if (partial.pricePerMonth !== undefined) {
+      this._pricePerMonth = new Money(partial.pricePerMonth, currency);
+    } else if (partial.currency !== undefined) {
+      this._pricePerMonth = new Money(this._pricePerMonth.getAmount(), currency);
+    }
+    this._updatedAt = new Date();
+  }
+
+  replaceLocation(props: {
+    latitude: number;
+    longitude: number;
+    address?: string;
+    city?: string;
+    country?: string;
+    district?: string;
+  }): void {
+    this._location = new Location(
+      props.latitude,
+      props.longitude,
+      props.address,
+      props.city,
+      props.country,
+      props.district
+    );
+    this._updatedAt = new Date();
+  }
+
+  setImages(urls: string[]): void {
+    this._images = urls.map(u => u.trim()).filter(u => u.length > 0);
+    this._updatedAt = new Date();
+  }
+
+  setFeatures(features: string[]): void {
+    this._features = [...new Set(features.map(f => f.trim()).filter(f => f.length > 0))];
+    this._updatedAt = new Date();
+  }
+
+  updateDescription(description: string | undefined): void {
+    if (description != null && description.length > 1000) {
       throw new Error('Description must be less than 1000 characters');
     }
     this._description = description;

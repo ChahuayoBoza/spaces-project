@@ -1,4 +1,5 @@
 import express, { Request } from 'express';
+import path from 'path';
 import dotenv from 'dotenv';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -81,6 +82,9 @@ class Application {
         health: '/health',
       });
     });
+
+    // Imágenes públicas subidas (URLs guardadas en parking_spaces.images)
+    this.app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
 
     // API v1 routes
     this.app.use('/api/v1', apiRoutes);

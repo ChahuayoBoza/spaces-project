@@ -12,7 +12,10 @@ router.use(authMiddleware.authenticate);
 // Booking CRUD operations
 router.post('/', bookingController.createBooking);
 router.get('/my', bookingController.getMyBookings);
+router.get('/as-host', bookingController.getBookingsAsHost);
 router.get('/stats', bookingController.getBookingStats);
+// Rutas estáticas antes de /:id (si no, "parking-space" se interpreta como id)
+router.get('/parking-space/:parkingSpaceId', bookingController.getParkingSpaceBookings);
 router.get('/:id', bookingController.getBooking);
 router.put('/:id', bookingController.updateBooking);
 router.delete('/:id', bookingController.deleteBooking);
@@ -22,8 +25,5 @@ router.post('/:id/confirm', bookingController.confirmBooking);
 router.post('/:id/start', bookingController.startBooking);
 router.post('/:id/complete', bookingController.completeBooking);
 router.post('/:id/cancel', bookingController.cancelBooking);
-
-// Parking space bookings (for space owners)
-router.get('/parking-space/:parkingSpaceId', bookingController.getParkingSpaceBookings);
 
 export default router;

@@ -3,8 +3,9 @@ import { Location } from '../../domain/value-objects/Location';
 import { Money } from '../../domain/value-objects/Money';
 import { IParkingSpaceRepository } from '../../domain/repositories/IParkingSpaceRepository';
 import { IUserRepository } from '../../domain/repositories/IUserRepository';
+import { OwnerPropertyVerificationRepository } from '../../infrastructure/repositories/OwnerPropertyVerificationRepository';
 import { NotFoundError, AuthorizationError, BusinessLogicError } from '../../shared/errors';
-import { PARKING_SPACE_STATUS, PARKING_SPACE_TYPES } from '../../shared/constants';
+import { OWNER_VERIFICATION_STATUS, PARKING_SPACE_STATUS, PARKING_SPACE_TYPES } from '../../shared/constants';
 import logger from '../../shared/utils/logger';
 
 export interface CreateParkingSpaceData {
@@ -37,16 +38,20 @@ export interface CreateParkingSpaceData {
 }
 
 export interface UpdateParkingSpaceData {
-  brand?: string;
-  model?: string;
-  year?: number;
-  type?: string;
-  engineSize?: number;
-  mileage?: number;
-  color?: string;
-  pricePerDay?: number;
-  currency?: string;
+  title?: string;
   description?: string;
+  type?: string;
+  capacity?: number;
+  dimensions?: {
+    length: number;
+    width: number;
+    height?: number;
+  };
+  pricePerHour?: number;
+  pricePerDay?: number;
+  pricePerWeek?: number;
+  pricePerMonth?: number;
+  currency?: string;
   features?: string[];
   images?: string[];
   location?: {
@@ -55,7 +60,11 @@ export interface UpdateParkingSpaceData {
     address?: string;
     city?: string;
     country?: string;
+    district?: string;
   };
+  district?: string;
+  rules?: string;
+  accessInstructions?: string;
   status?: string;
 }
 
@@ -79,7 +88,8 @@ export interface SearchFilters {
 export class ParkingSpaceService {
   constructor(
     private parkingSpaceRepository: IParkingSpaceRepository,
-    private userRepository: IUserRepository
+    private userRepository: IUserRepository,
+    private ownerVerificationRepository: OwnerPropertyVerificationRepository
   ) {}
 
   async createParkingSpace(data: CreateParkingSpaceData): Promise<ParkingSpace> {
@@ -92,6 +102,15 @@ export class ParkingSpaceService {
 
       if (!owner.canManageParkingSpaces()) {
         throw new AuthorizationError('User does not have permission to create motorcycles');
+      }
+
+      if (owner.isSpaceOwner() && !owner.isAdmin()) {
+        const verification = await this.ownerVerificationRepository.findByUserId(data.ownerId);
+        if (!verification || verification.status !== OWNER_VERIFICATION_STATUS.APPROVED) {
+          throw new BusinessLogicError(
+            'Completa la verificación de titularidad (DNI y recibos de luz y agua) y espera la aprobación antes de publicar un espacio.'
+          );
+        }
       }
 
       // Create parking space entity
@@ -144,44 +163,97 @@ export class ParkingSpaceService {
 
   async updateParkingSpace(id: string, data: UpdateParkingSpaceData, userId: string): Promise<ParkingSpace> {
     try {
-      const motorcycle = await this.parkingSpaceRepository.findById(id);
-      if (!motorcycle) {
+      const parkingSpace = await this.parkingSpaceRepository.findById(id);
+      if (!parkingSpace) {
         throw new NotFoundError('ParkingSpace not found');
       }
 
-      // Check if user has permission to update
       const user = await this.userRepository.findById(userId);
       if (!user) {
         throw new NotFoundError('User not found');
       }
 
-      if (motorcycle.ownerId !== userId && !user.isAdmin()) {
-        throw new AuthorizationError('You can only update your own motorcycles');
+      if (parkingSpace.ownerId !== userId && !user.isAdmin()) {
+        throw new AuthorizationError('You can only update your own parking spaces');
       }
 
-      // Update motorcycle properties
-      if (data.brand) motorcycle.updateDescription(data.brand);
-      if (data.model) motorcycle.updateDescription(data.model);
-      if (data.description !== undefined) motorcycle.updateDescription(data.description);
-      // Parking spaces don't have mileage
-      if (data.features) {
-        // Clear existing features and add new ones
-        data.features.forEach(feature => motorcycle.addFeature(feature));
+      if (data.title !== undefined) {
+        parkingSpace.updateTitle(data.title);
       }
-      if (data.images) {
-        // Clear existing images and add new ones
-        data.images.forEach(image => motorcycle.addImage(image));
+      if (data.description !== undefined) {
+        parkingSpace.updateDescription(data.description);
       }
-      if (data.status) motorcycle.setStatus(data.status);
+      if (data.type !== undefined) {
+        parkingSpace.updateType(data.type);
+      }
+      if (data.capacity !== undefined) {
+        parkingSpace.updateCapacity(data.capacity);
+      }
+      if (data.dimensions !== undefined) {
+        parkingSpace.updateDimensions(data.dimensions);
+      }
 
-      // Save updated motorcycle
-      const updatedParkingSpace = await this.parkingSpaceRepository.update(motorcycle);
+      const hasPricing =
+        data.pricePerHour !== undefined ||
+        data.pricePerDay !== undefined ||
+        data.pricePerWeek !== undefined ||
+        data.pricePerMonth !== undefined ||
+        data.currency !== undefined;
+      if (hasPricing) {
+        parkingSpace.updatePricing({
+          pricePerHour: data.pricePerHour,
+          pricePerDay: data.pricePerDay,
+          pricePerWeek: data.pricePerWeek,
+          pricePerMonth: data.pricePerMonth,
+          currency: data.currency,
+        });
+      }
+
+      if (data.location !== undefined) {
+        const loc = data.location;
+        parkingSpace.replaceLocation({
+          latitude: loc.latitude,
+          longitude: loc.longitude,
+          address: loc.address,
+          city: loc.city,
+          country: loc.country,
+          district: data.district ?? loc.district,
+        });
+      } else if (data.district !== undefined) {
+        const loc = parkingSpace.location;
+        parkingSpace.replaceLocation({
+          latitude: loc.getLatitude(),
+          longitude: loc.getLongitude(),
+          address: loc.getAddress(),
+          city: loc.getCity(),
+          country: loc.getCountry(),
+          district: data.district,
+        });
+      }
+
+      if (data.features !== undefined) {
+        parkingSpace.setFeatures(data.features);
+      }
+      if (data.images !== undefined) {
+        parkingSpace.setImages(data.images);
+      }
+      if (data.rules !== undefined) {
+        parkingSpace.updateRules(data.rules);
+      }
+      if (data.accessInstructions !== undefined) {
+        parkingSpace.updateAccessInstructions(data.accessInstructions);
+      }
+      if (data.status !== undefined) {
+        parkingSpace.setStatus(data.status);
+      }
+
+      const updatedParkingSpace = await this.parkingSpaceRepository.update(parkingSpace);
 
       logger.info(`ParkingSpace updated successfully: ${updatedParkingSpace.id}`);
 
       return updatedParkingSpace;
     } catch (error) {
-      logger.error('Error updating motorcycle:', error);
+      logger.error('Error updating parking space:', error);
       throw error;
     }
   }

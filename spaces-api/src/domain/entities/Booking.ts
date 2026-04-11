@@ -25,6 +25,11 @@ export interface BookingProps {
   updatedAt?: Date;
 }
 
+/** Solo repositorio: al leer de BD no aplicar reglas de “nueva reserva” (fechas pasadas, etc.). */
+export interface BookingRehydrateOptions {
+  skipDateValidation?: boolean;
+}
+
 export class Booking {
   private readonly _id: string;
   private readonly _userId: string;
@@ -46,13 +51,19 @@ export class Booking {
   private readonly _createdAt: Date;
   private _updatedAt: Date;
 
-  constructor(props: BookingProps) {
+  constructor(props: BookingProps, options: BookingRehydrateOptions = {}) {
     this._id = props.id || uuidv4();
     this._userId = props.userId;
     this._parkingSpaceId = props.parkingSpaceId;
-    this._startDate = this.validateStartDate(props.startDate);
-    this._endDate = this.validateEndDate(props.endDate, props.startDate);
-    this._totalDays = this.calculateTotalDays(props.startDate, props.endDate);
+    if (options.skipDateValidation) {
+      this._startDate = props.startDate;
+      this._endDate = props.endDate;
+      this._totalDays = props.totalDays;
+    } else {
+      this._startDate = this.validateStartDate(props.startDate);
+      this._endDate = this.validateEndDate(props.endDate, props.startDate);
+      this._totalDays = this.calculateTotalDays(props.startDate, props.endDate);
+    }
     this._pricePerDay = new Money(props.pricePerDay, props.currency);
     this._totalPrice = new Money(props.totalPrice, props.currency);
     this._status = this.validateStatus(props.status);
@@ -75,7 +86,7 @@ export class Booking {
 
   private validateEndDate(endDate: Date, startDate: Date): Date {
     if (endDate <= startDate) {
-      throw new Error('End date must be after start date');
+      throw new Error('End time must be after start time');
     }
     
     const maxDays = 30; // Maximum rental period
